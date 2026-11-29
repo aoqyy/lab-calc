@@ -92,6 +92,19 @@ class TkIntegrationTests(unittest.TestCase):
         result.invoke()
         self.root.update()
 
+    def control(self, parent, widget_type, text):
+        def walk(widget):
+            for child in widget.winfo_children():
+                if isinstance(child, widget_type) and child.cget("text") == text:
+                    return child
+                found = walk(child)
+                if found is not None:
+                    return found
+        result = walk(parent)
+        self.assertIsNotNone(result, text)
+        result.invoke()
+        self.root.update()
+
     def input(self, widget, text):
         widget.delete("1.0", "end")
         widget.insert("1.0", text)
@@ -147,6 +160,9 @@ class TkIntegrationTests(unittest.TestCase):
                      f"Пересечение с осью Y (b): {result['intercept']:.6g}",
                      f"R²: {result['r_squared']:.6g}", "Погрешность Y: 0.25"):
             self.assertIn(line, report)
+        self.assertIn("Предупреждений диагностики:", report)
+        self.assertIn("Правило выбросов:", report)
+        self.assertIn("Остаток 3:", report)
         bars = [c for c in a._axis.containers if isinstance(c, ErrorbarContainer)]
         self.assertEqual(len(bars), 1)
         segments = bars[0].lines[2][0].get_segments()
@@ -415,6 +431,135 @@ class TkIntegrationTests(unittest.TestCase):
                         self.infos.assert_not_called()
                         for source, content in originals.items():
                             self.assertEqual(source.read_bytes(), content)
+
+    def test_formula_units_template_and_weighted_fit_controls(self):
+        a = self.app
+        self.select(a.formula_tab)
+        a.formula_expression.set("x**2")
+        self.input(a.formula_values, "x=3")
+        self.input(a.formula_uncertainties, "x=0.1")
+        self.button(a.formula_tab, "Рассчитать формулу")
+        self.assertIn("Результат: 9", self.output(a.formula_output))
+        self.assertIn("Неопределённость: 0.6000000000000001",
+                      self.output(a.formula_output))
+        a.formula_expression.set("__import__('os')")
+        self.errors.reset_mock()
+        self.button(a.formula_tab, "Рассчитать формулу")
+        self.errors.assert_called_once()
+
+        self.select(a.units_tab)
+        a.conversion_value.set("0")
+        a.source_unit.set("°C")
+        a.target_unit.set("K")
+        self.button(a.units_tab, "Преобразовать")
+        self.assertIn("0 °C = 273.15 K", self.output(a.units_output))
+        a.target_unit.set("kg")
+        self.errors.reset_mock()
+        self.button(a.units_tab, "Преобразовать")
+        self.errors.assert_called_once()
+
+        self.select(a.template_tab)
+        selector = next(
+            widget for widget in a.template_tab.winfo_children()
+            if isinstance(widget, ttk.Combobox)
+        )
+        selector.set("basic_mechanics")
+        selector.event_generate("<<ComboboxSelected>>")
+        self.root.update()
+        self.input(a.template_inputs, "distance=20\ntime=4")
+        self.button(a.template_tab, "Рассчитать шаблон")
+        self.assertIn("speed = 5 m/s", self.output(a.template_output))
+
+        self.select(a.fit_tab)
+        self.control(
+            a.fit_tab, ttk.Checkbutton,
+            "Взвешенная аппроксимация (в каждой строке x; y; σ, σ > 0)",
+        )
+        self.input(a.fit_input, "0; 1; 1\n1; 3; 2\n2; 5; 1")
+        self.button(a.fit_tab, "Рассчитать")
+        output = self.output(a.fit_output)
+        self.assertIn("Наклон (a): 2", output)
+        self.assertIn("Пересечение с осью Y (b): 1", output)
+        self.assertIn("Взвешенная аппроксимация", output)
+        self.assertIn("Стандартная ошибка наклона:", output)
+        self.assertEqual(len(a._axis.containers), 1)
+
+    def test_formula_conversion_and_template_results_clear_on_edits_and_failures(self):
+        a = self.app
+        self.select(a.formula_tab)
+        a.formula_expression.set("x+1")
+        self.input(a.formula_values, "x=2")
+        self.button(a.formula_tab, "Рассчитать формулу")
+        self.assertIn("Результат: 3", self.output(a.formula_output))
+        a.formula_expression.set("x+2")
+        self.assertEqual(self.output(a.formula_output), "")
+        self.input(a.formula_values, "x=bad")
+        self.button(a.formula_tab, "Рассчитать формулу")
+        self.errors.assert_called_once()
+        self.assertEqual(self.output(a.formula_output), "")
+
+        self.select(a.units_tab)
+        a.conversion_value.set("1")
+        a.source_unit.set("m")
+        a.target_unit.set("cm")
+        self.button(a.units_tab, "Преобразовать")
+        self.assertIn("1 m = 100 cm", self.output(a.units_output))
+        a.conversion_value.set("not-a-number")
+        self.assertEqual(self.output(a.units_output), "")
+        self.errors.reset_mock()
+        self.button(a.units_tab, "Преобразовать")
+        self.errors.assert_called_once()
+        self.assertEqual(self.output(a.units_output), "")
+
+        self.select(a.template_tab)
+        a.template_name.set("basic_mechanics")
+        self.input(a.template_inputs, "distance=20\ntime=4")
+        self.button(a.template_tab, "Рассчитать шаблон")
+        self.assertIn("speed = 5 m/s", self.output(a.template_output))
+        self.input(a.template_inputs, "distance=-1\ntime=4")
+        self.assertEqual(self.output(a.template_output), "")
+        self.errors.reset_mock()
+        self.button(a.template_tab, "Рассчитать шаблон")
+        self.errors.assert_called_once()
+        self.assertEqual(self.output(a.template_output), "")
+
+    def test_pdf_export_error_bars_and_repeated_destination_is_no_clobber(self):
+        from matplotlib.container import ErrorbarContainer
+
+        a = self.app
+        self.select(a.fit_tab)
+        self.input(a.fit_input, "0;1\n1;2\n2;4")
+        a.y_error.set("0.25")
+        self.button(a.fit_tab, "Рассчитать")
+        self.assertEqual(
+            len([item for item in a._axis.containers
+                 if isinstance(item, ErrorbarContainer)]), 1
+        )
+        ordinary_pdf = self.temp / "ordinary-gui.pdf"
+        self.save(a.fit_tab, "Экспорт PDF…", ordinary_pdf)
+        self.assertTrue(ordinary_pdf.read_bytes().startswith(b"%PDF-"))
+        original = ordinary_pdf.read_bytes()
+
+        # A second export to exactly the same destination must fail without
+        # replacing the first complete PDF.
+        self.errors.reset_mock()
+        self.save(a.fit_tab, "Экспорт PDF…", ordinary_pdf)
+        self.errors.assert_called_once()
+        self.assertEqual(ordinary_pdf.read_bytes(), original)
+
+        self.control(
+            a.fit_tab, ttk.Checkbutton,
+            "Взвешенная аппроксимация (в каждой строке x; y; σ, σ > 0)",
+        )
+        self.input(a.fit_input, "0;1;0.1\n1;2;0.2\n2;4;0.3")
+        self.button(a.fit_tab, "Рассчитать")
+        self.assertEqual(
+            len([item for item in a._axis.containers
+                 if isinstance(item, ErrorbarContainer)]), 1
+        )
+        weighted_pdf = self.temp / "weighted-gui.pdf"
+        self.save(a.fit_tab, "Экспорт PDF…", weighted_pdf)
+        self.assertTrue(weighted_pdf.read_bytes().startswith(b"%PDF-"))
 
 
 if __name__ == "__main__":

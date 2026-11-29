@@ -3,6 +3,12 @@ import math
 import os
 import sys
 
+from diagnostics import analyze_residuals
+from formula import evaluate_formula
+from regression import fit_weighted_linear
+from reports import create_pdf_report
+from templates import calculate_template, list_templates
+from units import convert
 from calc import (
     analyze_series,
     confidence_error,
@@ -48,10 +54,14 @@ def _parser():
         help="confidence level, strictly between 0 and 1 (default: 0.95)",
     )
     series.add_argument("--report", help="write the text report to this file")
+    series.add_argument("--pdf-report", help="write a complete local PDF report")
 
-    fit = commands.add_parser("fit", help="fit y = a*x + b to two CSV columns")
+    fit = commands.add_parser("fit", help="fit y = a*x + b to CSV columns")
     fit.add_argument("csv_file", help="headerless CSV input")
     fit.add_argument("--y-error", type=_nonnegative_finite, help="common non-negative vertical error for all y values")
+    fit.add_argument("--weighted", "--weighted-fit", action="store_true",
+                     help="use weighted least squares and read x,y,sigma (positive sigma)")
+    fit.add_argument("--confidence", type=_confidence, default=0.95)
     fit.add_argument(
         "--plot",
         "--output",
@@ -59,6 +69,21 @@ def _parser():
         help="PNG output path (default: fit.png)",
     )
     fit.add_argument("--report", help="write the text report to this file")
+    fit.add_argument("--pdf-report", help="write a complete local PDF report")
+
+    formula = commands.add_parser("formula", help="safely evaluate a bounded formula")
+    formula.add_argument("expression")
+    formula.add_argument("--value", action="append", default=[], metavar="NAME=NUMBER")
+    formula.add_argument("--uncertainty", action="append", default=[], metavar="NAME=NUMBER")
+
+    conversion = commands.add_parser("convert", help="convert compatible units")
+    conversion.add_argument("value", type=float)
+    conversion.add_argument("source_unit")
+    conversion.add_argument("target_unit")
+
+    template = commands.add_parser("template", help="calculate a fixed laboratory template")
+    template.add_argument("name", choices=[item["name"] for item in list_templates()])
+    template.add_argument("--value", action="append", default=[], metavar="NAME=NUMBER")
     return parser
 
 
@@ -92,13 +117,54 @@ def _same_file_path(first, second):
     return False
 
 
-def _check_output_paths(input_path, report_path, plot_path=None):
-    if report_path and _same_file_path(input_path, report_path):
-        raise ValueError("report path must not overwrite the input CSV")
-    if plot_path and _same_file_path(input_path, plot_path):
-        raise ValueError("plot path must not overwrite the input CSV")
-    if report_path and plot_path and _same_file_path(report_path, plot_path):
-        raise ValueError("report and plot paths must be different")
+def _check_output_paths(input_path, *output_paths, input_identity=None):
+    outputs = [path for path in output_paths if path]
+    for path in outputs:
+        if _same_file_path(input_path, path):
+            raise ValueError("output path must not overwrite the input CSV")
+        if input_identity is not None and os.path.exists(path):
+            try:
+                stat = os.stat(path)
+            except OSError as error:
+                raise ValueError(f"cannot verify output file identity: {error}") from error
+            if (stat.st_dev, stat.st_ino) == tuple(input_identity):
+                raise ValueError("output path must not overwrite the input CSV")
+    for index, first in enumerate(outputs):
+        for second in outputs[index + 1:]:
+            if _same_file_path(first, second):
+                raise ValueError("output paths must be different")
+
+
+def _source_identity(path):
+    stat = os.stat(path)
+    return stat.st_dev, stat.st_ino
+
+
+def _read_source(path, expected, command):
+    before = _source_identity(path)
+    rows = _read_exact_columns(path, expected, command)
+    after = _source_identity(path)
+    if before != after:
+        raise ValueError("input CSV changed while being read")
+    return rows, before
+
+
+def _assignments(items, label):
+    result = {}
+    for item in items:
+        if "=" not in item:
+            raise ValueError(f"{label} must use NAME=NUMBER")
+        name, raw = item.split("=", 1)
+        if not name or name in result:
+            raise ValueError(f"{label} names must be nonempty and unique")
+        try:
+            number = float(raw)
+        except ValueError as error:
+            raise ValueError(f"{label} values must be finite numbers") from error
+        if not math.isfinite(number):
+            raise ValueError(f"{label} values must be finite numbers")
+        result[name] = number
+    return result
 
 
 def _emit_report(lines, report_path):
@@ -110,39 +176,59 @@ def _emit_report(lines, report_path):
 
 
 def _series(args):
-    rows = _read_exact_columns(args.csv_file, 1, "series")
+    rows, identity = _read_source(args.csv_file, 1, "series")
     values = [row[0] for row in rows]
     if len(values) < 2:
         raise ValueError("series analysis requires at least two measurements")
-    _check_output_paths(args.csv_file, args.report)
+    _check_output_paths(args.csv_file, args.report, args.pdf_report, input_identity=identity)
     statistics = analyze_series(values, args.confidence)
-    _emit_report(
-        [
+    lines = [
             f"Count: {statistics['count']}",
             f"Mean: {statistics['mean']:.6g}",
             f"Std: {statistics['std']:.6g}",
             f"Std of means: {statistics['std_of_means']:.6g}",
             f"Confidence ({args.confidence:g}) error: {statistics['confidence_error']:.6g}",
-        ],
-        args.report,
-    )
+        ]
+    _emit_report(lines, args.report)
+    if args.pdf_report:
+        create_pdf_report(
+            args.pdf_report, title="Series analysis",
+            data_rows=[(index, value) for index, value in enumerate(values, 1)],
+            methods={"method": "sample statistics and Student-t interval",
+                     "confidence": args.confidence},
+            results=statistics, uncertainties={"standard deviation": statistics["std"]},
+            x_values=list(range(1, len(values) + 1)), y_values=values,
+            input_path=args.csv_file, input_identity=identity,
+        )
 
 
 def _fit(args):
-    rows = _read_exact_columns(args.csv_file, 2, "fit")
+    weighted = getattr(args, "weighted", False)
+    pdf_report = getattr(args, "pdf_report", None)
+    confidence = getattr(args, "confidence", 0.95)
+    columns = 3 if weighted else 2
+    rows, identity = _read_source(args.csv_file, columns, "weighted fit" if weighted else "fit")
     x_values = [row[0] for row in rows]
     y_values = [row[1] for row in rows]
+    sigmas = [row[2] for row in rows] if weighted else None
     if len(x_values) < 2:
         raise ValueError("fit requires at least two data points")
     if len(set(x_values)) < 2:
         raise ValueError("fit requires at least two distinct x values")
-    _check_output_paths(args.csv_file, args.report, args.plot)
+    _check_output_paths(args.csv_file, args.report, args.plot, pdf_report,
+                        input_identity=identity)
+    if weighted and args.y_error is not None:
+        raise ValueError("--y-error cannot be combined with --weighted")
 
-    fit = fit_linear(x_values, y_values)
+    fit = fit_weighted_linear(x_values, y_values, sigmas, confidence) if weighted else fit_linear(x_values, y_values)
     slope = fit["slope"]
     intercept = fit["intercept"]
     r_squared = fit["r_squared"]
-    fitted_ends = fit["fitted_ends"]
+    fitted_ends = [slope * min(x_values) + intercept, slope * max(x_values) + intercept] if weighted else fit["fitted_ends"]
+    diagnostics = analyze_residuals(
+        list(zip(x_values, y_values, sigmas)) if sigmas is not None else list(zip(x_values, y_values)),
+        fit,
+    )
 
     import matplotlib
 
@@ -150,7 +236,9 @@ def _fit(args):
     import matplotlib.pyplot as plt
 
     figure, axis = plt.subplots()
-    if args.y_error is None:
+    if sigmas is not None:
+        axis.errorbar(x_values, y_values, yerr=sigmas, fmt="o", capsize=3, label="data")
+    elif args.y_error is None:
         axis.scatter(x_values, y_values, label="data")
     else:
         axis.errorbar(
@@ -187,8 +275,60 @@ def _fit(args):
         lines.append(f"R²: {r_squared:.6g}")
     if args.y_error is not None:
         lines.append(f"Y-error: {args.y_error:.6g} (plot only; fit is unweighted)")
+    if weighted:
+        lines.extend([
+            f"Weighted fit confidence: {confidence:g}",
+            f"Slope standard error: {fit['standard_errors']['slope']:.6g}",
+            f"Slope confidence interval: {fit['confidence_intervals']['slope']}",
+            f"Intercept standard error: {fit['standard_errors']['intercept']:.6g}",
+            f"Intercept confidence interval: {fit['confidence_intervals']['intercept']}",
+        ])
+    lines.extend([
+        f"Diagnostics: {len(diagnostics['warnings'])} potential outlier warning(s)",
+        f"Outlier policy: {diagnostics['outlier_policy']}",
+    ])
+    if weighted:
+        lines.extend(
+            f"Residual {point['index']}: {point['residual']:.6g}; "
+            f"residual/σ={point['standardized_residual']:.6g}"
+            for point in diagnostics["points"]
+        )
+    else:
+        lines.extend(f"Residual {point['index']}: {point['residual']:.6g}"
+                     for point in diagnostics["points"])
+    lines.extend(diagnostics["warnings"])
     lines.append(f"Plot: {args.plot}")
     _emit_report(lines, args.report)
+    if pdf_report:
+        create_pdf_report(
+            pdf_report, title="Linear fit",
+            data_rows=[(x, y, sigma) if sigma is not None else (x, y)
+                       for x, y, sigma in zip(x_values, y_values, sigmas or [None] * len(x_values))],
+            methods=fit.get("method", "ordinary least squares"),
+            results=fit, uncertainties=(
+                {"y": sigmas} if sigmas is not None else
+                {"common Y error": args.y_error,
+                 "use": "plot only; fit is unweighted"} if args.y_error is not None else None),
+            diagnostics=diagnostics, units={"x": "x units", "y": "y units",
+                                            "sigma": "y units"} if weighted else
+            {"x": "x units", "y": "y units"},
+            x_values=x_values, y_values=y_values, fit=fit,
+            input_path=args.csv_file, input_identity=identity,
+            y_errors=sigmas if sigmas is not None else args.y_error,
+        )
+
+
+def _service_command(args):
+    if args.command == "formula":
+        values = _assignments(args.value, "values")
+        uncertainties = _assignments(args.uncertainty, "uncertainties")
+        result = evaluate_formula(args.expression, values, uncertainties or None)
+    elif args.command == "convert":
+        result = {"value": convert(args.value, args.source_unit, args.target_unit),
+                  "unit": args.target_unit}
+    else:
+        result = calculate_template(args.name, _assignments(args.value, "values"))
+    print(result)
 
 
 def main():
@@ -214,6 +354,8 @@ def main():
             _series(args)
         elif args.command == "fit":
             _fit(args)
+        elif args.command in ("formula", "convert", "template"):
+            _service_command(args)
         else:
             parser.error("a command is required")
     except Exception as error:
