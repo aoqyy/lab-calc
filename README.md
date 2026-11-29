@@ -1,72 +1,72 @@
 # lab-calc
 
-![Лабораторные расчёты: измерения, аппроксимация и анализ](assets/banner.svg)
+![Laboratory calculations: measurements, fitting, and analysis](assets/banner.svg)
 
-Локальное приложение для расчётов по лабораторным измерениям: статистика серии, линейная регрессия, вычисление формул с оценкой неопределённости, перевод поддерживаемых единиц и четыре фиксированных расчётных шаблона. Доступны графический интерфейс Tkinter и CLI. Сетевые сервисы не используются.
+A local application for laboratory measurement calculations: series statistics, linear regression, formula evaluation with uncertainty estimation, conversion between supported units, and four fixed calculation templates. A Tkinter graphical interface and a CLI are available. No network services are used.
 
-## Установка и запуск
+## Installation and launch
 
-Нужен Python. Для CLI и GUI установите зависимости проекта:
+Python is required. Install the project dependencies for the CLI and GUI:
 
 ```shell
 python -m pip install -r requirements.txt
 ```
 
-`requirements.txt` содержит SciPy и Matplotlib; для GUI также необходим доступный в вашей установке Python модуль Tkinter. Запуск из каталога проекта:
+`requirements.txt` contains SciPy and Matplotlib; the GUI also requires the Tkinter module to be available in your Python installation. Run from the project directory:
 
 ```shell
-python app.py       # графический интерфейс
+python app.py       # graphical interface
 python main.py --help
 ```
 
-В Windows вместо `python` можно использовать `py`. Python-версия отдельно в проекте не закреплена.
+On Windows, you can use `py` instead of `python`. The project does not specify a Python version separately.
 
-## Возможности
+## Features
 
-### Серия измерений
+### Measurement series
 
-Не менее двух конечных измерений. Выводятся количество, среднее, выборочное стандартное отклонение, стандартное отклонение среднего и доверительная погрешность по распределению Стьюдента. Уровень доверия строго между 0 и 1, по умолчанию `0.95`.
+At least two finite measurements are required. The output includes the count, mean, sample standard deviation, standard deviation of the mean, and Student-t confidence error. The confidence level must be strictly between 0 and 1; the default is `0.95`.
 
-### Линейная аппроксимация
+### Linear fit
 
-Обычная невзвешенная регрессия `y = a*x + b` требует не менее двух точек и двух различных значений `x`. Выводятся наклон, пересечение и `R²` (не определён для постоянного `y`). В CLI и GUI можно указать общую неотрицательную погрешность Y для отображения error bars; она не влияет на невзвешенную подгонку.
+Ordinary unweighted regression `y = a*x + b` requires at least two points and two distinct `x` values. The output includes the slope, intercept, and `R²` (undefined for constant `y`). In the CLI and GUI, you can specify a common non-negative Y error to display error bars; it does not affect the unweighted fit.
 
-Взвешенная регрессия использует каждую известную положительную погрешность `σᵢ` и веса `1/σᵢ²`. Показываются стандартные ошибки и двусторонние интервалы параметров с нормальным квантилем. Ковариация рассчитывается из заданных абсолютных погрешностей без масштабирования остаточной дисперсией. Уровень доверия также строго между 0 и 1; значение по умолчанию — `0.95`.
+Weighted regression uses each known positive uncertainty `σᵢ` and weights `1/σᵢ²`. Standard errors and two-sided parameter intervals using a normal quantile are shown. The covariance is calculated from the specified absolute uncertainties without residual-variance scaling. The confidence level must also be strictly between 0 and 1; the default is `0.95`.
 
-Обе регрессии сопровождаются остатками и диагностикой потенциально необычных точек. Для взвешенных данных проверяется `|остаток/σ| > 3`; для невзвешенных применяется модифицированная z-оценка на основе MAD с порогом `3.5` (при нулевом MAD используется отдельная проверка отклонения от медианы). Это только предупреждения: программа не удаляет и не меняет наблюдения автоматически.
+Both regressions include residuals and diagnostics for potentially unusual points. For weighted data, `|residual/σ| > 3` is checked; for unweighted data, a MAD-based modified z-score is used with a threshold of `3.5` (when MAD is zero, a separate check against the median is used). These are warnings only: the program does not automatically remove or modify observations.
 
-### Формулы и неопределённости
+### Formulas and uncertainties
 
-Грамматика выражений: конечные числовые литералы, имена переменных, скобки, унарные `+`/`-`, бинарные `+`, `-`, `*`, `/`, `**` и функции с одним аргументом `sqrt`, `sin`, `cos`, `tan`, `exp`, `log` (натуральный логарифм), `abs`. Тригонометрические функции принимают радианы. Произвольный Python-код и не перечисленные функции не поддерживаются; неявного умножения и встроенных констант нет.
+Expression grammar: finite numeric literals, variable names, parentheses, unary `+`/`-`, binary `+`, `-`, `*`, `/`, `**`, and the one-argument functions `sqrt`, `sin`, `cos`, `tan`, `exp`, `log` (natural logarithm), and `abs`. Trigonometric functions use radians. Arbitrary Python code and unlisted functions are not supported; there is no implicit multiplication or built-in constants.
 
-Для распространения входных стандартных неопределённостей используются аналитические частные производные первого порядка и корень из суммы квадратов вкладов. Предполагаются независимые входы и допустимость локального линейного приближения; это не доверительный интервал. Переменные без указанной неопределённости считаются точными. Неопределённости неотрицательны. Сингулярные/недифференцируемые промежуточные выражения, связанные с неопределённой переменной, могут быть отклонены даже при последующем алгебраическом сокращении. Выражение ограничено 2048 символами, 256 узлами и глубиной 32; разрешено не более 128 переменных.
+Input standard uncertainties are propagated using first-order analytic partial derivatives and the root sum of squares of the contributions. Inputs are assumed to be independent, and a valid local linear approximation is assumed; this is not a confidence interval. Variables without a specified uncertainty are treated as exact. Uncertainties must be non-negative. Singular or non-differentiable intermediate expressions involving an uncertain variable may be rejected even if subsequent algebraic cancellation would eliminate them. Expressions are limited to 2048 characters, 256 nodes, and a depth of 32; no more than 128 variables are allowed.
 
-### Единицы и размерностная проверка
+### Units and dimensional validation
 
-Поддерживаются единицы длины `m`, `cm`, `mm`, `km`; массы `kg`, `g`; времени `s`, `min`, `h`; тока `A`, `mA`; напряжения `V`, `mV`; сопротивления `ohm`, `Ω`, `kohm`, `kΩ`, `Mohm`, `MΩ`; температуры `K`, `C`, `°C`, `celsius`. Перевод доступен только между единицами одной размерности. Для Цельсия применяется сдвиг `273.15`; ограничения физических диапазонов, например абсолютный ноль, не проверяются.
+Supported units are length `m`, `cm`, `mm`, `km`; mass `kg`, `g`; time `s`, `min`, `h`; current `A`, `mA`; voltage `V`, `mV`; resistance `ohm`, `Ω`, `kohm`, `kΩ`, `Mohm`, `MΩ`; and temperature `K`, `C`, `°C`, `celsius`. Conversion is available only between units of the same dimension. Celsius conversion applies an offset of `273.15`; physical-range constraints, such as absolute zero, are not checked.
 
-### Фиксированные шаблоны
+### Fixed templates
 
-Шаблоны принимают только перечисленные входы и не исполняют пользовательские формулы:
+Templates accept only their listed inputs and do not execute user-provided formulas:
 
-- `ohms_law` — закон Ома `V = I * R`, ровно любые две величины; пассивное соглашение о знаках. При вычислении делением знаменатель должен быть ненулевым.
-- `resistance_measurement` — `R = V / I`; напряжение и ток относятся к одному компоненту, ток ненулевой.
-- `basic_mechanics` — средняя скорость `distance / time`; мгновенная скорость не обязана быть постоянной, расстояние неотрицательно, время положительно.
-- `basic_optics` — тонкая линза `f = u*v / (u+v)`; линза в воздухе, расстояния до действительных объекта и изображения положительны.
+- `ohms_law` — Ohm's law `V = I * R`, using exactly any two quantities; passive sign convention. A denominator must be nonzero when calculating by division.
+- `resistance_measurement` — `R = V / I`; voltage and current refer to the same component, and current must be nonzero.
+- `basic_mechanics` — average speed `distance / time`; instantaneous speed need not be constant, distance must be non-negative, and time must be positive.
+- `basic_optics` — thin lens `f = u*v / (u+v)`; lens in air, with positive distances to a real object and image.
 
-Входы задаются в единицах, перечисленных для шаблона; автоматического перевода единиц нет.
+Inputs must use the units listed for each template; automatic unit conversion is not performed.
 
-## CSV и точные схемы данных
+## CSV and exact data schemas
 
-Все CSV — без заголовков, только конечные числа. Пустые строки игнорируются. Чтение поддерживает кодировку UTF-8 с необязательной BOM. Разделитель определяется среди `;`, табуляции и `,`; строки должны образовывать таблицу согласованной ширины. Десятичная запятая распознаётся в поле без точки. Поэтому при запятых внутри десятичных чисел используйте `;` как разделитель столбцов либо заключайте значения с десятичной запятой в кавычки при запятой-разделителе.
+All CSV files must be headerless and contain only finite numbers. Blank lines are ignored. UTF-8 encoding with an optional BOM is supported. The delimiter is selected from `;`, tab, and `,`; rows must have a consistent width. A decimal comma is recognized in a field that contains no dot. Therefore, when decimal commas are used, use `;` as the column delimiter or quote values containing a decimal comma when using a comma delimiter.
 
-| Сценарий | Точная схема каждой непустой строки |
+| Scenario | Exact schema for each non-empty row |
 |---|---|
-| Серия (`series`, GUI серия) | `value` — ровно 1 столбец |
-| Обычная регрессия (`fit`, GUI без взвешивания) | `x,y` — ровно 2 столбца |
-| Взвешенная регрессия (`fit --weighted`, GUI с включённым взвешиванием) | `x,y,sigma` — ровно 3 столбца; `sigma > 0` |
+| Series (`series`, GUI series) | `value` — exactly 1 column |
+| Ordinary regression (`fit`, GUI without weighting) | `x,y` — exactly 2 columns |
+| Weighted regression (`fit --weighted`, GUI with weighting enabled) | `x,y,sigma` — exactly 3 columns; `sigma > 0` |
 
-Например, пары с разделителем `;`:
+For example, pairs using `;` as the delimiter:
 
 ```csv
 0;1
@@ -74,22 +74,22 @@ python main.py --help
 2;4
 ```
 
-В CLI схема проверяется по числу столбцов в каждой строке. В GUI кнопка **Импорт CSV…** загружает файл без заголовка; для аппроксимации число столбцов соответствует выбранному режиму. Вручную введённые пустые строки пропускаются. Для ручного ввода серии используется одно число на строке, обычных пар — `x; y`, взвешенных троек — `x; y; σ`. Введённые числа принимают точку или десятичную запятую.
+The CLI validates the number of columns in each row. In the GUI, **Импорт CSV…** (“Import CSV…”) loads a headerless file; for a fit, the number of columns must match the selected mode. Blank lines in manually entered data are skipped. Manual input uses one number per line for a series, `x; y` for ordinary pairs, and `x; y; σ` for weighted triples. Entered numbers may use either a dot or a decimal comma.
 
-## Командная строка
+## Command line
 
-Запускайте команды из каталога проекта. `csv_file` — позиционный путь к CSV без заголовка.
+Run commands from the project directory. `csv_file` is a positional path to a headerless CSV file.
 
-### Серия
+### Series
 
 ```shell
 python main.py series measurements.csv
 python main.py series measurements.csv --confidence 0.90 --report series.txt --pdf-report series.pdf
 ```
 
-Аргументы: `--confidence` (строго `0 < p < 1`, по умолчанию `0.95`), `--report PATH` (текстовый отчёт, также печатается в терминал), `--pdf-report PATH` (полный локальный PDF).
+Arguments: `--confidence` (strictly `0 < p < 1`, default `0.95`), `--report PATH` (text report, also printed to the terminal), `--pdf-report PATH` (complete local PDF).
 
-### Регрессия
+### Regression
 
 ```shell
 python main.py fit pairs.csv
@@ -97,9 +97,9 @@ python main.py fit pairs.csv --y-error 0.2 --plot fit.png --report fit.txt
 python main.py fit weighted.csv --weighted --confidence 0.90 --pdf-report weighted.pdf
 ```
 
-`fit` без флага использует ровно два столбца. `--weighted` (также `--weighted-fit`) включает взвешивание и требует три столбца с индивидуальным положительным `sigma` для каждой точки. `--confidence` принимается командой `fit`, но используется для интервалов только во взвешенном режиме. `--y-error N` задаёт конечную общую неотрицательную погрешность только для графика; сочетать её с `--weighted` нельзя. График PNG создаётся всегда: `--plot PATH` (псевдоним `--output PATH`), по умолчанию `fit.png`. `--report PATH` сохраняет текстовый отчёт и не отключает вывод в терминал; `--pdf-report PATH` создаёт полный PDF.
+Without a flag, `fit` uses exactly two columns. `--weighted` (also `--weighted-fit`) enables weighting and requires three columns, with an individual positive `sigma` for each point. `--confidence` is accepted by `fit`, but is used for intervals only in weighted mode. `--y-error N` specifies a finite, common, non-negative error for plotting only; it cannot be combined with `--weighted`. A PNG plot is always created: `--plot PATH` (alias `--output PATH`), defaulting to `fit.png`. `--report PATH` saves a text report and does not suppress terminal output; `--pdf-report PATH` creates a complete PDF.
 
-### Формулы, перевод единиц, шаблон
+### Formula, unit conversion, and template
 
 ```shell
 python main.py formula "sqrt(x**2 + y**2)" --value x=3 --value y=4 --uncertainty x=0.1 --uncertainty y=0.2
@@ -107,35 +107,37 @@ python main.py convert 100 cm m
 python main.py template ohms_law --value I=2 --value R=10
 ```
 
-В `formula` повторяйте `--value NAME=NUMBER` и при необходимости `--uncertainty NAME=NUMBER`; для CLI значения неопределённости — неотрицательные конечные числа. Подкоманда `convert` принимает `value source_unit target_unit`. У `template` допустимые имена ровно `ohms_law`, `resistance_measurement`, `basic_mechanics`, `basic_optics`; входы передаются повторяющимся `--value NAME=NUMBER`. Список требуемых переменных и единиц приведён выше.
+For `formula`, repeat `--value NAME=NUMBER` and, optionally, `--uncertainty NAME=NUMBER`; CLI uncertainty values must be finite and non-negative. The `convert` subcommand takes `value source_unit target_unit`. The only valid names for `template` are `ohms_law`, `resistance_measurement`, `basic_mechanics`, and `basic_optics`; pass inputs with repeated `--value NAME=NUMBER` arguments. The required variables and units are listed above.
 
-### Совместимость со старым запуском
+### Backward-compatible launch
 
-Запуск без аргументов оставлен для прежнего интерактивного сценария одноколоночного CSV:
+Launching without arguments remains supported for the previous interactive, single-column CSV workflow:
 
 ```shell
 python main.py
 ```
 
-Программа спросит `Write path to CSV file:` и выведет среднее, выборочное стандартное отклонение, стандартное отклонение среднего и доверительную погрешность при уровне `0.95`. Этот режим использует первый столбец CSV; для новых сценариев используйте `series`, который проверяет точную одноколоночную схему.
+The program prompts `Write path to CSV file:` and prints the mean, sample standard deviation, standard deviation of the mean, and confidence error at a confidence level of `0.95`. This mode uses the first CSV column; for new workflows, use `series`, which validates the exact single-column schema.
 
-## Графический интерфейс
+## Graphical interface
 
 ```shell
 python app.py
 ```
 
-Вкладки: **Серия измерений**, **Линейная аппроксимация**, **Формула**, **Перевод единиц**, **Шаблоны**. У серии задаётся уровень доверия. У аппроксимации можно включить взвешенный режим (ввод/импорт `x; y; σ` и отдельный уровень доверия) либо задать общую погрешность Y для error bars невзвешенного графика. Кнопки на вкладках серии и аппроксимации: **Импорт CSV…**, **Рассчитать**, **Сохранить отчёт…**, **Экспорт PDF…**; вкладка аппроксимации также сохраняет график через **Сохранить график PNG…**. Формула и шаблон принимают переменные по одной на строке `NAME=число`; у формулы также есть поле для стандартных неопределённостей. Перевод единиц предлагает выбор исходной и целевой единицы.
+The GUI is currently in Russian; labels below are shown as they appear, followed by English translations.
 
-## Отчёты и защита путей
+Tabs: **Серия измерений** (“Measurement Series”), **Линейная аппроксимация** (“Linear Fit”), **Формула** (“Formula”), **Перевод единиц** (“Unit Conversion”), and **Шаблоны** (“Templates”). The series tab has a confidence-level setting. In the fit tab, you can enable weighted mode (enter/import `x; y; σ` and set a separate confidence level) or specify a common Y error for error bars on an unweighted plot. The series and fit tabs have **Импорт CSV…** (“Import CSV…”), **Рассчитать** (“Calculate”), **Сохранить отчёт…** (“Save Report…”), and **Экспорт PDF…** (“Export PDF…”) buttons; the fit tab also saves a plot with **Сохранить график PNG…** (“Save Plot PNG…”). Formula and template inputs take one `NAME=number` assignment per line; the formula tab also has a field for standard uncertainties. The unit-conversion tab lets you select source and target units.
 
-Текстовый отчёт содержит результат соответствующего расчёта. Полный PDF создаётся локально и включает страницы исходных данных, методов и допущений, результатов, единиц, неопределённостей и диагностики; для серии или регрессии также добавляется график. Неотносящиеся к расчёту разделы могут быть пустыми. PDF не перезаписывает существующий файл: он сначала собирается во временный файл рядом с назначением, затем устанавливается без перезаписи.
+## Reports and path safety
 
-Для CLI и GUI программа проверяет, чтобы выходной путь не перезаписывал входной CSV, включая пути-синонимы и обнаруживаемые жёсткие ссылки; при чтении также проверяется, что идентичность источника не изменилась. Выходные пути отчёта, графика и PDF должны различаться там, где они задаются вместе или последовательно в GUI. Диалоги сохранения в GUI при отмене ничего не записывают. Эти проверки не заменяют резервное копирование и не гарантируют защиту от изменений файлов другими процессами во всех файловых системах.
+The text report contains the result of the corresponding calculation. A complete PDF is generated locally and includes pages for source data, methods and assumptions, results, units, uncertainties, and diagnostics; a plot is also included for a series or regression. Sections that do not apply to a calculation may be empty. A PDF does not overwrite an existing file: it is first assembled in a temporary file next to the destination and then installed without overwriting.
 
-## Тесты
+In the CLI and GUI, the program checks that an output path will not overwrite the input CSV, including path aliases and detectable hard links; it also checks during reading that the source identity has not changed. Report, plot, and PDF output paths must be different where they are specified together or sequentially in the GUI. Cancelling a GUI save dialog writes nothing. These checks do not replace backups and do not guarantee protection against changes made by other processes on every filesystem.
 
-Из каталога проекта:
+## Tests
+
+From the project directory:
 
 ```shell
 python test_calc.py
@@ -143,13 +145,13 @@ python test_app.py
 python test_features.py
 ```
 
-GUI-интеграционные тесты требуют доступного графического окружения; если Tkinter не может открыть окно, они пропускаются.
+GUI integration tests require an available graphical environment; they are skipped if Tkinter cannot open a window.
 
-## Текущие ограничения
+## Current limitations
 
-- Поддерживаются только описанные формулы, единицы, CSV-схемы и четыре шаблона; заголовки и пропущенные значения в CSV не поддерживаются.
-- Регрессия только линейная; общая погрешность Y в невзвешенном режиме служит для отображения, а не для оценки параметров.
-- Интервалы взвешенной регрессии используют заданные абсолютные `σ` и нормальное приближение; иных моделей ошибок и методов регрессии нет.
-- Оценка неопределённости формулы — первого порядка; корреляции между входами и нелинейные эффекты более высокого порядка не учитываются.
-- Проверка выбросов диагностическая, не является автоматической очисткой данных.
-- Шаблоны не заменяют проверку применимости физических моделей к конкретному эксперименту.
+- Only the described formulas, units, CSV schemas, and four templates are supported; CSV headers and missing values are not supported.
+- Regression is linear only; in unweighted mode, a common Y error is for display and not parameter estimation.
+- Weighted regression intervals use the specified absolute `σ` values and a normal approximation; no other error models or regression methods are available.
+- Formula uncertainty estimation is first-order; input correlations and higher-order nonlinear effects are not accounted for.
+- Outlier checks are diagnostic and do not automatically clean the data.
+- Templates do not replace checking whether the physical models apply to a particular experiment.
