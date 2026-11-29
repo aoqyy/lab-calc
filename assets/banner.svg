@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="300" viewBox="0 0 1200 300" role="img" aria-labelledby="title description">
-  <title id="title">lab-calc — лабораторные расчёты</title>
-  <desc id="description">Измерения, линейная аппроксимация и анализ данных в локальном приложении.</desc>
+  <title id="title">lab-calc — Laboratory Calculations</title>
+  <desc id="description">Measurements, linear fitting, and data analysis in a local application.</desc>
   <defs>
     <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#10263e"/>
@@ -26,13 +26,13 @@
     <circle cx="62" cy="17" r="4" fill="#a1eed0"/>
   </g>
   <text x="184" y="119" fill="#f3f8fa" font-family="Segoe UI, Arial, sans-serif" font-size="48" font-weight="700" letter-spacing="-.5">lab-calc</text>
-  <text x="184" y="157" fill="#b9d1db" font-family="Segoe UI, Arial, sans-serif" font-size="20">Расчёты измерений. Ясные результаты. Локально.</text>
+  <text x="184" y="157" fill="#b9d1db" font-family="Segoe UI, Arial, sans-serif" font-size="20">Measurement analysis. Clear results. Runs locally.</text>
   <g fill="#72e1c7" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" letter-spacing="1.25">
-    <text x="185" y="208">СЕРИИ</text>
+    <text x="185" y="208">SERIES</text>
     <circle cx="252" cy="203" r="2.5" fill="#8fb5c2"/>
-    <text x="269" y="208">РЕГРЕССИЯ</text>
+    <text x="269" y="208">REGRESSION</text>
     <circle cx="377" cy="203" r="2.5" fill="#8fb5c2"/>
-    <text x="394" y="208">НЕОПРЕДЕЛЁННОСТИ</text>
+    <text x="394" y="208">UNCERTAINTIES</text>
   </g>
 
   <g transform="translate(760 57)">
